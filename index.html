@@ -26,7 +26,6 @@
 <style>
   /* State styles toggled by the script */
   .tile { transition: transform .14s ease-out; }
-  .nums .tile i { display: block; }
   .tile.hint > div { box-shadow: inset 0 0 0 3px #bc4749; }
   #board.won .tile { padding: 0; }
   #board.won .tile > div { border-radius: 0; box-shadow: none; }
@@ -90,7 +89,6 @@
     </div>
 
     <div>
-      <label class="flex min-h-[44px] cursor-pointer items-center gap-2.5"><input type="checkbox" id="numTog" class="h-[22px] w-[22px] accent-yellow_green-500"> Show tile numbers</label>
       <label class="flex min-h-[44px] cursor-pointer items-center gap-2.5"><input type="checkbox" id="hintTog" class="h-[22px] w-[22px] accent-yellow_green-500"> Highlight tiles that can move</label>
     </div>
 
@@ -181,7 +179,6 @@ inner.innerHTML = Array.from({ length: 16 }, (_, i) =>
   `<div class="tile absolute left-0 top-0 h-1/4 w-1/4 cursor-pointer p-[3px]" data-id="${i}"${i == 15 ? ' style="display:none"' : ''}>
      <div class="relative h-full w-full rounded-[9px] bg-[length:400%_400%] shadow-[inset_0_0_0_1px_rgba(255,255,255,.25),0_2px_4px_rgba(0,0,0,.3)]"
           style="background-position:${i % N / (N - 1) * 100}% ${Math.floor(i / N) / (N - 1) * 100}%">
-       ${i < 15 ? `<i class="absolute left-1.5 top-1 hidden font-display text-sm font-semibold not-italic text-white [text-shadow:0_1px_3px_#000]">${i + 1}</i>` : ''}
      </div>
    </div>`).join('');
 const tiles = [...inner.children];
@@ -259,7 +256,6 @@ document.addEventListener('keydown', ev => {
 });
 $('newBtn').onclick = $('again').onclick = () => newGame(true);
 $('shufBtn').onclick = shuffle;
-$('numTog').onchange = e => board.classList.toggle('nums', e.target.checked);
 $('hintTog').onchange = render;
 
 const peek = on => $('peek').classList.toggle('opacity-100', on);
