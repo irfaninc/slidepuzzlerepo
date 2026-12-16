@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sliding tile puzzle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { display: ['Fredoka', 'Nunito', 'sans-serif'], body: ['Nunito', 'system-ui', 'sans-serif'] },
+        colors: {
+          hunter_green: { DEFAULT: '#386641', 100: '#0b140d', 200: '#16291a', 300: '#223d27', 400: '#2d5234', 500: '#386641', 600: '#51935e', 700: '#77b483', 800: '#a4cdac', 900: '#d2e6d6' },
+          sage_green: { DEFAULT: '#6a994e', 100: '#151e10', 200: '#2a3d1f', 300: '#3f5b2f', 400: '#54793e', 500: '#6a994e', 600: '#85b36b', 700: '#a4c690', 800: '#c2d9b5', 900: '#e1ecda' },
+          yellow_green: { DEFAULT: '#a7c957', 100: '#222b0e', 200: '#45561c', 300: '#67812a', 400: '#8aad38', 500: '#a7c957', 600: '#b8d377', 700: '#c9de99', 800: '#dbe9bb', 900: '#edf4dd' },
+          vanilla_cream: { DEFAULT: '#f2e8cf', 100: '#463813', 200: '#8d7027', 300: '#cba442', 400: '#dfc688', 500: '#f2e8cf', 600: '#f4edd9', 700: '#f7f1e2', 800: '#faf6ec', 900: '#fcfaf5' },
+          blushed_brick: { DEFAULT: '#bc4749', 100: '#260e0e', 200: '#4c1c1c', 300: '#73292b', 400: '#993739', 500: '#bc4749', 600: '#ca6c6e', 700: '#d79192', 800: '#e5b6b6', 900: '#f2dadb' }
+        }
+      }
+    }
+  }
+</script>
+<style>
+  /* State styles toggled by the script */
+  .tile { transition: transform .14s ease-out; }
+  .nums .tile i { display: block; }
+  .tile.hint > div { box-shadow: inset 0 0 0 3px #bc4749; }
+  #board.won .tile { padding: 0; }
+  #board.won .tile > div { border-radius: 0; box-shadow: none; }
+  #board.won #inner { border-radius: .75rem; overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body class="min-h-screen bg-hunter_green-700 dark:bg-hunter_green-200 text-hunter_green-100 dark:text-vanilla_cream-500 font-body overflow-x-clip">
+
+<main class="mx-auto grid max-w-5xl gap-7 px-4 pb-10 pt-6 md:grid-cols-[minmax(0,1fr)_260px] items-start">
+
+  <!-- Header -->
+  <div class="md:col-span-2 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="font-display text-[clamp(30px,6vw,44px)] font-semibold leading-none">Sliding tile puzzle</h1>
+      <p class="mt-1 opacity-85">Slide the 15 tiles into the empty space until the picture is whole.</p>
+    </div>
+    <div class="flex gap-2.5">
+      <div class="rounded-2xl bg-hunter_green-400 dark:bg-hunter_green-300 text-vanilla_cream-500 px-4 py-1.5 text-center"><b id="moves" class="block font-display text-[26px] font-semibold leading-tight text-yellow_green-500">0</b><span class="text-[13px] opacity-80">moves</span></div>
+      <div class="rounded-2xl bg-hunter_green-400 dark:bg-hunter_green-300 text-vanilla_cream-500 px-4 py-1.5 text-center"><b id="time" class="block font-display text-[26px] font-semibold leading-tight text-yellow_green-500">0:00</b><span class="text-[13px] opacity-80">time</span></div>
+      <div class="rounded-2xl bg-hunter_green-400 dark:bg-hunter_green-300 text-vanilla_cream-500 px-4 py-1.5 text-center"><b id="best" class="block font-display text-[26px] font-semibold leading-tight text-yellow_green-500">–</b><span class="text-[13px] opacity-80">best</span></div>
+    </div>
+  </div>
+
+  <!-- Board -->
+  <div class="relative mx-auto w-full min-w-[260px] max-w-[min(560px,calc(100vh-170px))]">
+    <div id="board" tabindex="0" aria-label="Puzzle board. Use arrow keys to slide tiles."
+         class="relative aspect-square w-full touch-none select-none rounded-[18px] bg-hunter_green-300 dark:bg-hunter_green-100 p-1.5 shadow-2xl outline-none focus-visible:ring-4 focus-visible:ring-yellow_green-500">
+      <div id="inner" class="relative h-full w-full"></div>
+      <div id="peek" class="pointer-events-none absolute inset-1.5 rounded-xl bg-cover opacity-0 transition-opacity duration-200"></div>
+    </div>
+    <div id="win" role="status" class="absolute inset-x-4 bottom-4 hidden flex-wrap items-center justify-between gap-3 rounded-2xl bg-hunter_green-100/90 text-vanilla_cream-500 px-4 py-3.5">
+      <div><strong class="font-display text-[22px] font-semibold text-yellow_green-500">Solved!</strong><div id="winTxt"></div></div>
+      <button id="again" class="min-h-[44px] rounded-xl bg-yellow_green-500 px-[18px] font-bold text-hunter_green-100 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-vanilla_cream-500">New picture</button>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <aside class="grid gap-[18px]">
+    <div class="flex flex-wrap gap-2">
+      <button id="newBtn" class="min-h-[44px] rounded-xl bg-yellow_green-500 px-[18px] font-bold text-hunter_green-100 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-yellow_green-500">New picture</button>
+      <button id="shufBtn" class="min-h-[44px] rounded-xl bg-blushed_brick-500 hover:bg-blushed_brick-400 text-vanilla_cream-500 px-[18px] font-bold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-yellow_green-500">Reshuffle</button>
+    </div>
+
+    <div>
+      <h2 class="mb-2 font-display text-lg font-semibold">Target picture</h2>
+      <div id="thumb" class="aspect-square w-full rounded-2xl bg-cover shadow-lg"></div>
+    </div>
+
+    <div>
+      <h2 class="mb-2 font-display text-lg font-semibold">Picture style</h2>
+      <div id="scenes" class="grid grid-cols-4 gap-2"></div>
+      <p class="mt-2 text-[13px] opacity-80">Every picture is generated fresh, so no two games look the same.</p>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <label class="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-sage_green-400 dark:bg-hunter_green-300 text-vanilla_cream-500 px-[18px] font-bold focus-within:outline focus-within:outline-[3px] focus-within:outline-yellow_green-500">
+        Use my photo<input type="file" id="file" accept="image/*" class="absolute h-px w-px opacity-0">
+      </label>
+      <button id="peekBtn" class="min-h-[44px] rounded-xl bg-sage_green-400 dark:bg-hunter_green-300 text-vanilla_cream-500 px-[18px] font-bold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-yellow_green-500">Hold to peek</button>
+    </div>
+
+    <div>
+      <label class="flex min-h-[44px] cursor-pointer items-center gap-2.5"><input type="checkbox" id="numTog" class="h-[22px] w-[22px] accent-yellow_green-500"> Show tile numbers</label>
+      <label class="flex min-h-[44px] cursor-pointer items-center gap-2.5"><input type="checkbox" id="hintTog" class="h-[22px] w-[22px] accent-yellow_green-500"> Highlight tiles that can move</label>
+    </div>
+
+    <p class="text-[13px] opacity-80">Tap a tile in the empty space's row or column to slide it (and any tiles between). Swipe on the board or use arrow keys too.</p>
+  </aside>
+</main>
+
+<script>
+{
+const N = 4, S = 800, $ = id => document.getElementById(id);
+const inner = $('inner'), board = $('board');
+let arr = [], moves = 0, t0 = 0, timer = 0, done = false, scene = 0;
+const R = (a, b) => a + Math.random() * (b - a);
+const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
+
+/* ---------- procedural pictures ---------- */
+const scenes = [
+  function mountains(g) {
+    const h = R(0, 360);
+    const sky = g.createLinearGradient(0, 0, 0, S);
+    sky.addColorStop(0, hsl(h + 220, 60, 18)); sky.addColorStop(.55, hsl(h + 330, 70, 55)); sky.addColorStop(1, hsl(h + 30, 90, 70));
+    g.fillStyle = sky; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 90; i++) { g.fillStyle = hsl(0, 0, 100, R(.3, .9)); g.fillRect(R(0, S), R(0, S * .4), 2, 2); }
+    g.fillStyle = hsl(h + 45, 100, 80); g.beginPath(); g.arc(R(200, 600), R(330, 430), R(70, 110), 0, 7); g.fill();
+    for (let l = 0; l < 5; l++) {
+      const base = S * (.5 + l * .11); g.fillStyle = hsl(h + 250 - l * 8, 40, 40 - l * 7); g.beginPath(); g.moveTo(0, S);
+      let y = base; for (let x = 0; x <= S; x += 20) { y += R(-26, 26) + (base - y) * .15; g.lineTo(x, y - (l < 2 ? R(0, 40) : 0)); }
+      g.lineTo(S, S); g.fill();
+    }
+  },
+  function island(g) {
+    const h = R(170, 210);
+    const sky = g.createLinearGradient(0, 0, 0, S * .55);
+    sky.addColorStop(0, hsl(R(190, 215), 80, 55)); sky.addColorStop(1, hsl(R(30, 50), 90, 85));
+    g.fillStyle = sky; g.fillRect(0, 0, S, S * .55);
+    g.fillStyle = hsl(50, 100, 96, .95); g.beginPath(); g.arc(R(120, 680), R(90, 200), 55, 0, 7); g.fill();
+    for (let c = 0; c < 4; c++) { const cx = R(0, S), cy = R(60, 280); g.fillStyle = 'rgba(255,255,255,.85)'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(cx + k * 28, cy + R(-10, 10), R(20, 36), 0, 7); g.fill(); } }
+    const sea = g.createLinearGradient(0, S * .55, 0, S);
+    sea.addColorStop(0, hsl(h, 85, 40)); sea.addColorStop(1, hsl(h - 10, 90, 65));
+    g.fillStyle = sea; g.fillRect(0, S * .55, S, S * .45);
+    for (let i = 0; i < 40; i++) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; const x = R(0, S), y = R(S * .58, S); g.beginPath(); g.moveTo(x, y); g.lineTo(x + R(20, 60), y); g.stroke(); }
+    const ix = R(260, 540);
+    g.fillStyle = hsl(42, 70, 78); g.beginPath(); g.ellipse(ix, S * .6, 190, 38, 0, Math.PI, 0); g.fill();
+    g.fillStyle = hsl(170, 60, 70, .6); g.beginPath(); g.ellipse(ix, S * .61, 230, 22, 0, 0, 7); g.fill();
+    g.strokeStyle = hsl(25, 45, 30); g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(ix - 20, S * .57); g.quadraticCurveTo(ix - 60, S * .4, ix + 10, S * .27); g.stroke();
+    for (let a = 0; a < 7; a++) { const an = a / 7 * Math.PI * 2; g.fillStyle = hsl(120 + R(-10, 10), 55, 30); g.beginPath(); g.ellipse(ix + 10 + Math.cos(an) * 55, S * .27 + Math.sin(an) * 25, 75, 16, an, 0, 7); g.fill(); }
+  },
+  function shapes(g) {
+    const h = R(0, 360); g.fillStyle = hsl(h, 55, 92); g.fillRect(0, 0, S, S);
+    const pal = [hsl(h, 75, 50), hsl(h + 40, 85, 55), hsl(h + 180, 60, 35), hsl(h + 210, 70, 60), hsl(h + 20, 30, 15)];
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = pal[i % 5]; g.globalAlpha = R(.75, 1); const x = R(-60, S), y = R(-60, S), r = R(40, 170), k = i % 3;
+      g.beginPath();
+      if (k == 0) g.arc(x, y, r, 0, 7);
+      else if (k == 1) g.rect(x, y, r * 1.3, r * .8);
+      else { g.moveTo(x, y); g.lineTo(x + r, y + r * 1.5); g.lineTo(x - r, y + r * 1.5); }
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  },
+  function galaxy(g) {
+    const h = R(200, 320); g.fillStyle = hsl(h, 60, 6); g.fillRect(0, 0, S, S);
+    for (let n = 0; n < 3; n++) { const gr = g.createRadialGradient(R(150, 650), R(150, 650), 10, S / 2, S / 2, R(250, 450)); gr.addColorStop(0, hsl(h + n * 60, 90, 60, .55)); gr.addColorStop(1, 'transparent'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
+    for (let i = 0; i < 500; i++) { g.fillStyle = hsl(R(0, 360), 80, 90, R(.4, 1)); const r = Math.random() < .04 ? R(2, 4) : R(.5, 1.6); g.beginPath(); g.arc(R(0, S), R(0, S), r, 0, 7); g.fill(); }
+    const px = R(220, 580), py = R(220, 580), pr = R(80, 130);
+    const pg = g.createRadialGradient(px - pr / 3, py - pr / 3, 5, px, py, pr); pg.addColorStop(0, hsl(h + 140, 80, 75)); pg.addColorStop(1, hsl(h + 170, 60, 25));
+    g.fillStyle = pg; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
+    g.strokeStyle = hsl(h + 100, 80, 80, .7); g.lineWidth = 10; g.beginPath(); g.ellipse(px, py, pr * 1.8, pr * .4, -.35, 0, 7); g.stroke();
+  }
+];
+const names = ['Mountains', 'Island', 'Shapes', 'Space'];
+
+function makeImage(i) {
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  scenes[i](c.getContext('2d'));
+  return c.toDataURL('image/jpeg', .88);
+}
+
+/* ---------- scene picker ---------- */
+$('scenes').innerHTML = names.map((n, i) =>
+  `<button data-i="${i}" aria-label="${n}" title="${n}" class="aspect-square rounded-[10px] bg-cover outline-offset-2 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-yellow_green-500"></button>`).join('');
+const pick = [...$('scenes').children];
+pick.forEach(b => { b.style.backgroundImage = `url(${makeImage(+b.dataset.i)})`; b.onclick = () => { scene = +b.dataset.i; newGame(); }; });
+const markScene = i => pick.forEach((b, k) => { b.classList.toggle('outline', k == i); b.classList.toggle('outline-[3px]', k == i); b.classList.toggle('outline-yellow_green-500', k == i); });
+
+/* ---------- board ---------- */
+inner.innerHTML = Array.from({ length: 16 }, (_, i) =>
+  `<div class="tile absolute left-0 top-0 h-1/4 w-1/4 cursor-pointer p-[3px]" data-id="${i}"${i == 15 ? ' style="display:none"' : ''}>
+     <div class="relative h-full w-full rounded-[9px] bg-[length:400%_400%] shadow-[inset_0_0_0_1px_rgba(255,255,255,.25),0_2px_4px_rgba(0,0,0,.3)]"
+          style="background-position:${i % N / (N - 1) * 100}% ${Math.floor(i / N) / (N - 1) * 100}%">
+       ${i < 15 ? `<i class="absolute left-1.5 top-1 hidden font-display text-sm font-semibold not-italic text-white [text-shadow:0_1px_3px_#000]">${i + 1}</i>` : ''}
+     </div>
+   </div>`).join('');
+const tiles = [...inner.children];
+
+function setImage(src) {
+  tiles.forEach(t => t.firstElementChild.style.backgroundImage = `url(${src})`);
+  $('thumb').style.backgroundImage = $('peek').style.backgroundImage = `url(${src})`;
+}
+function render() {
+  const e = arr.indexOf(15), er = Math.floor(e / N), ec = e % N;
+  arr.forEach((id, p) => {
+    const t = tiles[id];
+    t.style.transform = `translate(${p % N * 100}%,${Math.floor(p / N) * 100}%)`;
+    t.classList.toggle('hint', !done && $('hintTog').checked && id != 15 && (Math.floor(p / N) == er || p % N == ec));
+  });
+  $('moves').textContent = moves;
+}
+const neighbors = e => { const r = Math.floor(e / N), c = e % N, o = []; if (r > 0) o.push(e - N); if (r < N - 1) o.push(e + N); if (c > 0) o.push(e - 1); if (c < N - 1) o.push(e + 1); return o; };
+const solved = () => arr.every((v, i) => v == i);
+const showWin = on => { $('win').classList.toggle('hidden', !on); $('win').classList.toggle('flex', on); };
+
+function shuffle() {
+  arr = [...Array(16).keys()]; let e = 15, prev = -1;
+  for (let k = 0; k < 400 || solved(); k++) {
+    const ns = neighbors(e).filter(n => n != prev), n = ns[Math.floor(Math.random() * ns.length)];
+    [arr[e], arr[n]] = [arr[n], arr[e]]; prev = e; e = n;
+  }
+  moves = 0; done = false; t0 = 0; clearInterval(timer); $('time').textContent = '0:00';
+  board.classList.remove('won'); showWin(false); tiles[15].style.display = 'none'; render();
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function tryMove(p) {
+  if (done) return;
+  const e = arr.indexOf(15), pr = Math.floor(p / N), pc = p % N, er = Math.floor(e / N), ec = e % N;
+  if (p == e || (pr != er && pc != ec)) return;
+  const step = pr == er ? (pc > ec ? 1 : -1) : (pr > er ? N : -N);
+  let cur = e;
+  while (cur != p) { const nx = cur + step; arr[cur] = arr[nx]; arr[nx] = 15; cur = nx; moves++; }
+  if (!t0) { t0 = Date.now(); timer = setInterval(() => $('time').textContent = fmt(Math.floor((Date.now() - t0) / 1000)), 500); }
+  render();
+  if (solved()) win();
+}
+function win() {
+  done = true; clearInterval(timer); const s = Math.floor((Date.now() - t0) / 1000);
+  tiles[15].style.display = ''; board.classList.add('won'); render();
+  let best = null; try { best = JSON.parse(localStorage.getItem('slide15best')); } catch (e) {}
+  const rec = !best || moves < best.m;
+  if (rec) { best = { m: moves, s }; try { localStorage.setItem('slide15best', JSON.stringify(best)); } catch (e) {} }
+  $('best').textContent = best.m;
+  $('winTxt').textContent = `${moves} moves in ${fmt(s)}${rec ? ' · new best!' : ''}`;
+  setTimeout(() => showWin(true), 350);
+}
+try { const b = JSON.parse(localStorage.getItem('slide15best')); if (b) $('best').textContent = b.m; } catch (e) {}
+
+function newGame(rand) {
+  if (rand) scene = Math.floor(Math.random() * scenes.length);
+  markScene(scene); setImage(makeImage(scene)); shuffle();
+}
+
+/* ---------- input ---------- */
+let sx = 0, sy = 0, sp = -1;
+board.addEventListener('pointerdown', ev => { sx = ev.clientX; sy = ev.clientY; const t = ev.target.closest('.tile'); sp = t ? arr.indexOf(+t.dataset.id) : -1; });
+board.addEventListener('pointerup', ev => {
+  const dx = ev.clientX - sx, dy = ev.clientY - sy;
+  if (Math.hypot(dx, dy) < 20) { if (sp >= 0) tryMove(sp); return; }
+  const e = arr.indexOf(15), er = Math.floor(e / N), ec = e % N;
+  if (Math.abs(dx) > Math.abs(dy)) { if (dx > 0 && ec > 0) tryMove(e - 1); else if (dx < 0 && ec < N - 1) tryMove(e + 1); }
+  else { if (dy > 0 && er > 0) tryMove(e - N); else if (dy < 0 && er < N - 1) tryMove(e + N); }
+});
+document.addEventListener('keydown', ev => {
+  const e = arr.indexOf(15), er = Math.floor(e / N), ec = e % N;
+  const m = { ArrowLeft: ec < N - 1 ? e + 1 : -1, ArrowRight: ec > 0 ? e - 1 : -1, ArrowUp: er < N - 1 ? e + N : -1, ArrowDown: er > 0 ? e - N : -1 }[ev.key];
+  if (m === undefined) return; ev.preventDefault(); if (m >= 0) tryMove(m);
+});
+$('newBtn').onclick = $('again').onclick = () => newGame(true);
+$('shufBtn').onclick = shuffle;
+$('numTog').onchange = e => board.classList.toggle('nums', e.target.checked);
+$('hintTog').onchange = render;
+
+const peek = on => $('peek').classList.toggle('opacity-100', on);
+const pb = $('peekBtn');
+pb.addEventListener('pointerdown', () => peek(true));
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t => pb.addEventListener(t, () => peek(false)));
+pb.addEventListener('keydown', e => { if (e.key == ' ' || e.key == 'Enter') peek(true); });
+pb.addEventListener('keyup', () => peek(false));
+
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = c.height = S; const s = Math.min(im.width, im.height);
+    c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, S, S); URL.revokeObjectURL(im.src);
+    markScene(-1); setImage(c.toDataURL('image/jpeg', .9)); shuffle();
+  };
+  im.src = URL.createObjectURL(f); e.target.value = '';
+};
+
+newGame(true);
+}
+</script>
+</body>
+</html>
